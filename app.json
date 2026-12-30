@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "Voice Agent",
+    "slug": "voiceagent",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "voiceagent",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.rushikesh.voiceagent",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Voice Agent aapki awaaz sunkar command chalane ke liye microphone use karta hai.",
+        "NSSpeechRecognitionUsageDescription": "Voice Agent aapke bolne ko samajhne ke liye speech recognition use karta hai.",
+        "NSContactsUsageDescription": "Voice Agent naam se call ya message karne ke liye contacts padhta hai."
+      }
+    },
+    "android": {
+      "package": "com.rushikesh.voiceagent",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_CONTACTS",
+        "android.permission.CALL_PHONE",
+        "android.permission.SEND_SMS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.VIBRATE"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#3B6FE0",
+          "image": "./assets/images/icon.png",
+          "imageWidth": 120
+        }
+      ],
+      "expo-audio",
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Voice Agent aapki awaaz sunkar command chalane ke liye microphone use karta hai.",
+          "speechRecognitionPermission": "Voice Agent aapke bolne ko samajhne ke liye speech recognition use karta hai."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Voice Agent naam se call ya message karne ke liye contacts padhta hai."
+        }
+      ],
+      "expo-notifications"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

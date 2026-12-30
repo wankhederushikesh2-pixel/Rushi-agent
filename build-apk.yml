@@ -1,0 +1,102 @@
+name: Build Android APK
+
+# Kab chale:
+#  - jab bhi code push ho (main branch)
+#  - ya GitHub ke "Actions" tab se "Run workflow" dabane par
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: App folder dhoondo (root ya subfolder)
+        id: locate
+        run: |
+          if [ -f package.json ]; then
+            echo "app_dir=." >> "$GITHUB_OUTPUT"
+          else
+            DIR=$(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' | head -n 1 | xargs -r dirname)
+            if [ -z "$DIR" ]; then
+              echo "ERROR: package.json nahi mila. Zip ke andar ka voice-agent folder repo mein upload kijiye."
+              exit 1
+            fi
+            echo "app_dir=$DIR" >> "$GITHUB_OUTPUT"
+          fi
+          echo "App folder: $(cat "$GITHUB_OUTPUT" | grep app_dir)"
+
+      - name: Node.js 20 setup
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ steps.locate.outputs.app_dir }}/package-lock.json
+
+      - name: Java 17 setup (Android build ke liye)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK setup
+        uses: android-actions/setup-android@v3
+
+      - name: Dependencies install
+        working-directory: ${{ steps.locate.outputs.app_dir }}
+        run: npm ci
+
+      - name: Type check
+        working-directory: ${{ steps.locate.outputs.app_dir }}
+        run: npm run typecheck
+
+      - name: Android native project generate (expo prebuild)
+        working-directory: ${{ steps.locate.outputs.app_dir }}
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: APK build (Gradle)
+        working-directory: ${{ steps.locate.outputs.app_dir }}/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: APK ka naam theek karo
+        id: apk
+        working-directory: ${{ steps.locate.outputs.app_dir }}
+        run: |
+          SRC=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          if [ -z "$SRC" ]; then
+            echo "ERROR: APK nahi bana"
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$SRC" "$GITHUB_WORKSPACE/dist/voice-agent.apk"
+          ls -lh "$GITHUB_WORKSPACE/dist/voice-agent.apk"
+          echo "path=dist/voice-agent.apk" >> "$GITHUB_OUTPUT"
+
+      - name: APK ko Actions artifact mein upload karo
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-agent-apk
+          path: dist/voice-agent.apk
+          retention-days: 30
+
+      - name: APK ko Release mein bhi daalo (phone se seedha download ke liye)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-build-${{ github.run_number }}
+          name: Voice Agent APK build ${{ github.run_number }}
+          body: |
+            Voice Agent ka installable Android APK.
+            Phone par neeche wali `voice-agent.apk` file par tap karke download kijiye aur install kijiye.
+          files: dist/voice-agent.apk
+          make_latest: true
