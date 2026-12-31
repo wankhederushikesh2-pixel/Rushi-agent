@@ -1,4 +1,5 @@
 import * as Battery from 'expo-battery';
+import * as Brightness from 'expo-brightness';
 import * as Contacts from 'expo-contacts';
 import { Contact } from 'expo-contacts';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -8,6 +9,7 @@ import * as Speech from 'expo-speech';
 import { Linking, Platform } from 'react-native';
 
 import type { Intent, SettingsTarget } from './intents';
+import { isTorchOn, setTorchState } from './torch';
 
 export type ActionResult = {
   ok: boolean;
@@ -81,6 +83,32 @@ const APP_PACKAGES: Record<string, string> = {
   messages: 'com.google.android.apps.messaging',
   photos: 'com.google.android.apps.photos',
   files: 'com.google.android.documentsui',
+  paytm: 'net.one97.paytm',
+  phonepe: 'com.phonepe.app',
+  gpay: 'com.google.android.apps.nbu.paisa.user',
+  'google pay': 'com.google.android.apps.nbu.paisa.user',
+  swiggy: 'in.swiggy.android',
+  zomato: 'com.application.zomato',
+  uber: 'com.ubercab',
+  ola: 'com.olacabs.customer',
+  flipkart: 'com.flipkart.android',
+  amazon: 'in.amazon.mShop.android.shopping',
+  truecaller: 'com.truecaller',
+  zoom: 'us.zoom.videomeetings',
+  meet: 'com.google.android.apps.meetings',
+  'google meet': 'com.google.android.apps.meetings',
+  drive: 'com.google.android.apps.docs',
+  'google drive': 'com.google.android.apps.docs',
+  docs: 'com.google.android.apps.docs.editors.docs',
+  sheets: 'com.google.android.apps.docs.editors.sheets',
+  translate: 'com.google.android.apps.translate',
+  'google translate': 'com.google.android.apps.translate',
+  news: 'com.google.android.apps.magazines',
+  weather: 'com.google.android.apps.weather',
+  recorder: 'com.google.android.soundrecorder',
+  contacts: 'com.google.android.contacts',
+  dialer: 'com.google.android.dialer',
+  'file manager': 'com.google.android.documentsui',
 };
 
 function digitsOnly(value: string): string {
@@ -118,6 +146,59 @@ async function speak(text: string, language: string): Promise<void> {
     Speech.speak(text, { language, rate: 1.0 });
   } catch {
     // Speaking is best-effort; the on-screen message is always shown.
+  }
+}
+
+/** Tiny safe calculator: + - * / % and parentheses, no eval. */
+function evaluate(expression: string): number | null {
+  const tokens = expression.match(/\d+(?:\.\d+)?|[+\-*/%()]/g);
+  if (!tokens) return null;
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const next = () => tokens[pos++];
+
+  function parseExpr(): number {
+    let value = parseTerm();
+    while (peek() === '+' || peek() === '-') {
+      const op = next();
+      const rhs = parseTerm();
+      value = op === '+' ? value + rhs : value - rhs;
+    }
+    return value;
+  }
+  function parseTerm(): number {
+    let value = parseFactor();
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const op = next();
+      const rhs = parseFactor();
+      if (op === '*') value *= rhs;
+      else if (op === '/') value = rhs === 0 ? NaN : value / rhs;
+      else value = value % rhs;
+    }
+    return value;
+  }
+  function parseFactor(): number {
+    if (peek() === '-') {
+      next();
+      return -parseFactor();
+    }
+    if (peek() === '(') {
+      next();
+      const v = parseExpr();
+      if (peek() === ')') next();
+      return v;
+    }
+    const t = next();
+    const n = Number(t);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  try {
+    const result = parseExpr();
+    if (pos !== tokens.length || !Number.isFinite(result)) return null;
+    return result;
+  } catch {
+    return null;
   }
 }
 
@@ -225,6 +306,115 @@ export async function runIntent(intent: Intent, language: string): Promise<Actio
       }
     }
 
+    case 'alarm': {
+      if (Platform.OS !== 'android') {
+        return reply({ ok: false, message: 'Alarm sirf Android par lag sakta hai.' });
+      }
+      const timeText = `${String(intent.hour).padStart(2, '0')}:${String(intent.minute).padStart(2, '0')}`;
+      try {
+        await IntentLauncher.startActivityAsync('android.intent.action.SET_ALARM', {
+          extra: {
+            'android.intent.extra.alarm.HOUR': intent.hour,
+            'android.intent.extra.alarm.MINUTES': intent.minute,
+            'android.intent.extra.alarm.SKIP_UI': true,
+            'android.intent.extra.alarm.MESSAGE': intent.label || 'Voice Agent Alarm',
+          },
+        });
+        return reply({
+          ok: true,
+          message: `Alarm lag gaya — ${timeText} baje.`,
+          detail: `alarm ${timeText}`,
+        });
+      } catch {
+        return reply({ ok: false, message: 'Alarm app nahi khula. Phone ka Clock app check kijiye.' });
+      }
+    }
+
+    case 'timer': {
+      if (Platform.OS !== 'android') {
+        return reply({ ok: false, message: 'Timer sirf Android par lag sakta hai.' });
+      }
+      const mins = Math.round(intent.seconds / 60);
+      const label = intent.label || 'Voice Agent Timer';
+      try {
+        await IntentLauncher.startActivityAsync('android.intent.action.SET_TIMER', {
+          extra: {
+            'android.intent.extra.alarm.LENGTH': intent.seconds,
+            'android.intent.extra.alarm.SKIP_UI': true,
+            'android.intent.extra.alarm.MESSAGE': label,
+          },
+        });
+        return reply({
+          ok: true,
+          message: `Timer chalu — ${mins > 0 ? `${mins} minute` : `${intent.seconds} second`}.`,
+          detail: `timer ${intent.seconds}s`,
+        });
+      } catch {
+        return reply({ ok: false, message: 'Timer app nahi khula. Phone ka Clock app check kijiye.' });
+      }
+    }
+
+    case 'torch': {
+      const want = intent.on ?? !isTorchOn();
+      setTorchState(want);
+      return reply({
+        ok: true,
+        message: want ? 'Torch on kar di.' : 'Torch band kar di.',
+        detail: want ? 'torch on' : 'torch off',
+      });
+    }
+
+    case 'brightness': {
+      try {
+        const current = await Brightness.getBrightnessAsync();
+        let next = current;
+        if (intent.mode === 'set' && typeof intent.value === 'number') {
+          next = intent.value / 100;
+        } else if (intent.mode === 'up') {
+          next = Math.min(1, current + 0.2);
+        } else {
+          next = Math.max(0.05, current - 0.2);
+        }
+        await Brightness.setBrightnessAsync(next);
+        return reply({
+          ok: true,
+          message: `Brightness ${Math.round(next * 100)}% kar di.`,
+          detail: `brightness ${Math.round(next * 100)}%`,
+        });
+      } catch {
+        return reply({ ok: false, message: 'Brightness badal nahi paya.' });
+      }
+    }
+
+    case 'navigate': {
+      const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(intent.place)}`;
+      await Linking.openURL(url);
+      return reply({
+        ok: true,
+        message: `${intent.place} ka raasta Google Maps mein khol diya.`,
+        detail: url,
+      });
+    }
+
+    case 'youtube': {
+      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(intent.query)}`;
+      await Linking.openURL(url);
+      return reply({
+        ok: true,
+        message: `YouTube par "${intent.query}" khol diya.`,
+        detail: url,
+      });
+    }
+
+    case 'calc': {
+      const value = evaluate(intent.expression);
+      if (value === null) {
+        return reply({ ok: false, message: 'Hisab samajh nahi aaya. Jaise boliye: 25 into 4.' });
+      }
+      const rounded = Math.round(value * 10000) / 10000;
+      return reply({ ok: true, message: `Jawab hai ${rounded}.`, detail: `${intent.expression} = ${rounded}` });
+    }
+
     case 'reminder': {
       const title = intent.text || 'Reminder';
       let trigger: Notifications.NotificationTriggerInput | null = null;
@@ -296,6 +486,17 @@ export async function runIntent(intent: Intent, language: string): Promise<Actio
       return reply({ ok: true, message: `Abhi ${time} baje hain, ${date}.` });
     }
 
+    case 'date': {
+      const now = new Date();
+      const date = now.toLocaleDateString('en-IN', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+      return reply({ ok: true, message: `Aaj ${date} hai.` });
+    }
+
     case 'battery': {
       try {
         const level = await Battery.getBatteryLevelAsync();
@@ -304,6 +505,14 @@ export async function runIntent(intent: Intent, language: string): Promise<Actio
       } catch {
         return reply({ ok: false, message: 'Battery level nahi padh paya.' });
       }
+    }
+
+    case 'help': {
+      return reply({
+        ok: true,
+        message:
+          'Main call, message, WhatsApp, app kholna, settings, alarm, timer, reminder, torch, brightness, maps, YouTube, hisab aur search — sab kar sakta hoon. Bas boliye.',
+      });
     }
 
     case 'unknown':
