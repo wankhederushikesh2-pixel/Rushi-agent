@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -25,6 +26,8 @@ const LANGUAGES = [
 
 export default function HomeScreen() {
   const colors = useColors();
+  // Screen ko JARVIS mode mein jaagta rakho taaki mic band na ho.
+  useKeepAwake();
   const [language, setLanguage] = usePersistentState('voice-language', 'hi-IN');
   const [handsFree, setHandsFree] = usePersistentState('voice-handsfree', true);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -301,6 +304,8 @@ export default function HomeScreen() {
         )}
       </Card>
 
+      <Text style={[styles.credit, { color: colors.muted }]}>Created by Rushi</Text>
+
       <ConfirmDialog
         visible={pending !== null}
         title={pending?.intent.kind === 'call' ? 'Call karna hai? (haan / nahi boliye)' : 'Message bhejna hai? (haan / nahi boliye)'}
@@ -360,4 +365,5 @@ const styles = StyleSheet.create({
   historyRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
   historyCmd: { fontSize: 14, fontWeight: '600' },
   historyRes: { fontSize: 13 },
+  credit: { fontSize: 12, textAlign: 'center', marginTop: spacing.sm },
 });
