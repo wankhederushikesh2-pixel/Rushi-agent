@@ -53,7 +53,7 @@ jobs:
 
       - name: Dependencies install
         working-directory: ${{ steps.locate.outputs.app_dir }}
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Type check
         working-directory: ${{ steps.locate.outputs.app_dir }}
