@@ -26,6 +26,7 @@ const LANGUAGES = [
 export default function HomeScreen() {
   const colors = useColors();
   const [language, setLanguage] = usePersistentState('voice-language', 'hi-IN');
+  const [handsFree, setHandsFree] = usePersistentState('voice-handsfree', true);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [lastCommand, setLastCommand] = useState('');
   const [typed, setTyped] = useState('');
@@ -80,10 +81,31 @@ export default function HomeScreen() {
     [language],
   );
 
+  const pendingRef = useRef<{ intent: Intent; command: string } | null>(null);
+  pendingRef.current = pending;
+
   const handleCommand = useCallback(
     (text: string) => {
-      const command = text.trim();
+      // Wake word: "Hey Rushi, ..." / "Rushi ..." — the name is not part of the command.
+      const command = text
+        .trim()
+        .replace(/^(?:hey\s+|ok\s+|o\s+)?rushi[,\s]+/i, '')
+        .trim();
       if (!command) return;
+      // Voice confirmation: "haan" / "nahi" answers the pending call or message.
+      const waiting = pendingRef.current;
+      if (waiting) {
+        if (/\b(haan|han|ha|yes|karo|kar do|theek|thik|ok|okay|bhej do|call karo)\b/.test(command.toLowerCase())) {
+          setPending(null);
+          void execute(waiting.intent, waiting.command);
+          return;
+        }
+        if (/\b(nahi|nah|no|cancel|mat|ruko|band)\b/.test(command.toLowerCase())) {
+          setPending(null);
+          setResult({ ok: true, message: 'Theek hai, cancel kar diya.' });
+          return;
+        }
+      }
       const intent = parseCommand(command);
       // Calling and messaging are confirmed first so a misheard name never dials.
       if (intent.kind === 'call' || intent.kind === 'sms') {
@@ -99,7 +121,20 @@ export default function HomeScreen() {
     language,
     onFinal: handleCommand,
     onError: (message) => setResult({ ok: false, message }),
+    handsFree,
+    busy,
   });
+
+  // JARVIS mode: as soon as the agent is free again, start listening by itself.
+  // While a call/message waits for confirmation the mic stays open for "haan"/"nahi".
+  useEffect(() => {
+    if (!handsFree || busy) return;
+    if (voice.state !== 'idle') return;
+    const t = setTimeout(() => {
+      voice.start();
+    }, 600);
+    return () => clearTimeout(t);
+  }, [handsFree, busy, pending, voice.state, voice.start]);
 
   const onMicPress = () => {
     if (voice.state === 'listening') {
@@ -145,7 +180,9 @@ export default function HomeScreen() {
         <Text style={[styles.heroSub, { color: colors.muted }]}>
           {listening
             ? 'Bolna band kijiye, command apne aap chala jayega.'
-            : 'Mic dabaiye aur apna command boliye.'}
+            : handsFree
+              ? 'JARVIS mode on hai — mic apne aap sunta rahega.'
+              : 'Mic dabaiye aur apna command boliye.'}
         </Text>
 
         <Pressable
@@ -174,6 +211,25 @@ export default function HomeScreen() {
         {shownText ? (
           <Text style={[styles.transcript, { color: colors.text }]}>“{shownText}”</Text>
         ) : null}
+
+        <Pressable
+          onPress={() => setHandsFree(!handsFree)}
+          style={[
+            styles.modeChip,
+            {
+              backgroundColor: handsFree ? colors.primary : colors.card,
+              borderColor: colors.border,
+            },
+          ]}>
+          <Ionicons
+            name={handsFree ? 'radio-button-on' : 'radio-button-off'}
+            size={16}
+            color={handsFree ? colors.onPrimary : colors.muted}
+          />
+          <Text style={{ color: handsFree ? colors.onPrimary : colors.text, fontWeight: '600' }}>
+            JARVIS mode {handsFree ? 'ON' : 'OFF'}
+          </Text>
+        </Pressable>
       </Card>
 
       {result ? (
@@ -247,7 +303,7 @@ export default function HomeScreen() {
 
       <ConfirmDialog
         visible={pending !== null}
-        title={pending?.intent.kind === 'call' ? 'Call karna hai?' : 'Message bhejna hai?'}
+        title={pending?.intent.kind === 'call' ? 'Call karna hai? (haan / nahi boliye)' : 'Message bhejna hai? (haan / nahi boliye)'}
         message={
           pending && pending.intent.kind === 'call'
             ? `“${pending.intent.name}” ko call kiya jayega.`
@@ -288,6 +344,15 @@ const styles = StyleSheet.create({
     marginVertical: spacing.md,
   },
   transcript: { fontSize: 16, fontStyle: 'italic', textAlign: 'center' },
+  modeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   resultHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   resultTitle: { fontSize: 16, fontWeight: '700' },
   resultText: { fontSize: 15, lineHeight: 21 },
