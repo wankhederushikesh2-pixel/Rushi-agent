@@ -2,9 +2,9 @@
   "expo": {
     "name": "Voice Agent",
     "slug": "voiceagent",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "voiceagent",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -26,7 +26,10 @@
         "android.permission.SEND_SMS",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SCHEDULE_EXACT_ALARM",
-        "android.permission.VIBRATE"
+        "android.permission.VIBRATE",
+        "android.permission.CAMERA",
+        "android.permission.FLASHLIGHT",
+        "android.permission.WRITE_SETTINGS"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -39,7 +42,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#3B6FE0",
-          "image": "./assets/icon.png",
+          "image": "./assets/images/icon.png",
           "imageWidth": 120
         }
       ],
@@ -58,7 +61,14 @@
           "contactsPermission": "Voice Agent naam se call ya message karne ke liye contacts padhta hai."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Voice Agent torch aur camera ke liye camera use karta hai."
+        }
+      ],
+      "expo-brightness"
     ],
     "experiments": {
       "typedRoutes": true
