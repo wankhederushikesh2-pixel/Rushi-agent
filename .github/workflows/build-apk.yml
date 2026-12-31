@@ -49,7 +49,7 @@ jobs:
           java-version: 17
 
       - name: Android SDK setup
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Dependencies install
         working-directory: ${{ steps.locate.outputs.app_dir }}
